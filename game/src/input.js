@@ -1,53 +1,59 @@
-// Keyboard and pointer input. Held keys give a steering direction; one-shot presses (start or
-// restart, pause) are queued as bit flags and taken once by the loop, so a press between two
-// frames is never lost and never counted twice.
+// Pointer and keyboard input for Tumblelab. The mouse drives the tools
+// (drag with a spring, spawn, boom, erase); keys switch tools, gravity
+// and presets. Input only records intent — main.js applies it to the
+// world so the simulation stays in one place.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
-
-const LEFT = new Set(['ArrowLeft', 'KeyA']);
-const RIGHT = new Set(['ArrowRight', 'KeyD']);
-const CONFIRM = new Set(['Space', 'Enter']);
-const PAUSE = new Set(['KeyP', 'Escape']);
-
-export function createInput(target) {
-  let left = false;
-  let right = false;
-  let actions = 0;
-
-  window.addEventListener('keydown', (event) => {
-    if (LEFT.has(event.code)) left = true;
-    else if (RIGHT.has(event.code)) right = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM;
-    } else if (PAUSE.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_PAUSE;
-    } else return;
-    event.preventDefault();
-  });
-  window.addEventListener('keyup', (event) => {
-    if (LEFT.has(event.code)) left = false;
-    else if (RIGHT.has(event.code)) right = false;
-  });
-  // A key released while the tab is hidden never sends keyup: let go of everything on blur.
-  window.addEventListener('blur', () => {
-    left = false;
-    right = false;
-  });
-  target.addEventListener('pointerdown', () => {
-    actions |= ACTION_CONFIRM;
-  });
-
-  return {
-    /** -1 for left, 1 for right, 0 for neither or both. */
-    direction() {
-      return (right ? 1 : 0) - (left ? 1 : 0);
-    },
-    /** The one-shot presses since the last call, as ACTION_* flags. */
-    takeActions() {
-      const taken = actions;
-      actions = 0;
-      return taken;
-    },
+export function makeInput(canvas, view) {
+  const input = {
+    pointer: { x: 0, y: 0, down: false, pressed: false, released: false, shift: false },
+    keysPressed: new Set(),
+    keysHeld: new Set(),
   };
+
+  function toWorld(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = view.width / rect.width;
+    const sy = view.height / rect.height;
+    input.pointer.x = (ev.clientX - rect.left) * sx;
+    input.pointer.y = (ev.clientY - rect.top) * sy;
+  }
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    toWorld(ev);
+    input.pointer.down = true;
+    input.pointer.pressed = true;
+    input.pointer.shift = ev.shiftKey;
+    canvas.setPointerCapture(ev.pointerId);
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    toWorld(ev);
+    input.pointer.shift = ev.shiftKey;
+  });
+  canvas.addEventListener('pointerup', (ev) => {
+    toWorld(ev);
+    input.pointer.down = false;
+    input.pointer.released = true;
+  });
+  canvas.addEventListener('pointercancel', () => {
+    input.pointer.down = false;
+    input.pointer.released = true;
+  });
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.repeat) return;
+    input.keysPressed.add(ev.code);
+    input.keysHeld.add(ev.code);
+    if (ev.code === 'Space') ev.preventDefault();
+  });
+  window.addEventListener('keyup', (ev) => {
+    input.keysHeld.delete(ev.code);
+  });
+
+  return input;
+}
+
+export function endFrame(input) {
+  input.pointer.pressed = false;
+  input.pointer.released = false;
+  input.keysPressed.clear();
 }
