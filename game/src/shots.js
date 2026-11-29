@@ -1,79 +1,56 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Screenshot staging for Tumblelab, behind ?shot=collapse|build|domino|title.
+// Each scene loads a real preset, plays the real physics forward for a
+// fixed number of steps, then flags window.__shotReady so the driver
+// can capture the frame. Deterministic: no wall clock, no randomness
+// beyond the fixed scene setup.
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
+import { stepWorld } from './physics.js';
+import { loadPreset } from './world.js';
+import { PHYS } from './settings.js';
 
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
+export function stageShot(world, name) {
+  if (name === 'title') {
+    loadPreset(world, 'tower');
+    runSteps(world, 30);
+    return 'title';
   }
-  return Infinity;
+  if (name === 'collapse') {
+    loadPreset(world, 'wrecking');
+    // Let the wrecking ball swing into the tower and catch it mid-fall.
+    // (The live loop adds a few more steps before the capture lands.)
+    runSteps(world, 60);
+    return 'play';
+  }
+  if (name === 'build') {
+    loadPreset(world, 'cart');
+    // Put the cart on the ramp, rolling down toward the barrel.
+    const deck = world.bodies.find((b) => b.type === 'box' && !b.static && b.w === 230);
+    const wheels = world.bodies.filter((b) => b.tag === 'wheel');
+    const crate = world.bodies.find((b) => b.type === 'box' && !b.static && b.w === 46);
+    const ballB = world.bodies.find((b) => b.type === 'circle' && b.material === 'rubber');
+    if (deck && wheels.length === 2) {
+      deck.x = 770; deck.y = 648 - 80; deck.vx = 180;
+      wheels[0].x = 700; wheels[0].y = 648 - 52; wheels[0].vx = 180;
+      wheels[1].x = 840; wheels[1].y = 648 - 29; wheels[1].vx = 180;
+      if (crate) { crate.x = 770; crate.y = 648 - 112; crate.vx = 180; }
+      if (ballB) { ballB.x = 770; ballB.y = 648 - 150; ballB.vx = 180; }
+    }
+    runSteps(world, 55);
+    return 'play';
+  }
+  if (name === 'domino') {
+    loadPreset(world, 'domino');
+    const first = world.bodies.find((b) => b.domino);
+    if (first) first.va = 2.4;
+    runSteps(world, 95);
+    return 'play';
+  }
+  return null;
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
+function runSteps(world, count) {
+  const dt = PHYS.step / PHYS.substeps;
+  for (let i = 0; i < count * PHYS.substeps; i += 1) {
+    stepWorld(world, dt, null);
   }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
-}
-
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
-  }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
-  }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
 }
