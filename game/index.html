@@ -3,17 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Block Dodger</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-</style>
+<title>Tumblelab — physics sandbox</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="game" aria-label="Block Dodger: move the paddle left and right to dodge falling blocks and catch coins"></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+
+  <div id="toolbar">
+    <div class="group">
+      <span class="group-label">Tools</span>
+      <button class="tool-btn active" data-tool="drag">✋ Drag <kbd>Q</kbd></button>
+      <button class="tool-btn" data-tool="spawn">✚ Spawn <kbd>W</kbd></button>
+      <button class="tool-btn" data-tool="boom">💥 Boom <kbd>E</kbd></button>
+      <button class="tool-btn" data-tool="erase">⌫ Erase <kbd>R</kbd></button>
+    </div>
+    <div class="group">
+      <span class="group-label">Spawn</span>
+      <button class="spawn-btn active" data-spawn="ball">● Ball <kbd>1</kbd></button>
+      <button class="spawn-btn" data-spawn="box">▣ Crate <kbd>2</kbd></button>
+      <button class="spawn-btn" data-spawn="plank">▬ Plank <kbd>3</kbd></button>
+      <button class="spawn-btn" data-spawn="wheel">◎ Wheel <kbd>4</kbd></button>
+      <button class="spawn-btn" data-spawn="barrel">✸ Barrel <kbd>5</kbd></button>
+      <button class="spawn-btn" data-spawn="ramp">◣ Ramp <kbd>6</kbd></button>
+    </div>
+    <div class="group">
+      <span class="group-label">Scenes</span>
+      <button class="preset-btn" data-preset="tower">Tower</button>
+      <button class="preset-btn" data-preset="domino">Dominoes</button>
+      <button class="preset-btn" data-preset="seesaw">Seesaw</button>
+      <button class="preset-btn" data-preset="wrecking">Wrecking Ball</button>
+      <button class="preset-btn" data-preset="cart">Cart</button>
+      <button class="preset-btn" data-preset="gold">Golden Ball</button>
+    </div>
+    <div class="group">
+      <span class="group-label">Gravity</span>
+      <button class="grav-btn" data-grav="0">Zero-G</button>
+      <button class="grav-btn" data-grav="1">Moon</button>
+      <button class="grav-btn active" data-grav="2">Earth</button>
+      <button class="grav-btn" data-grav="3">Jupiter</button>
+      <button class="grav-btn" data-grav="4">Reverse</button>
+    </div>
+    <div class="group">
+      <button id="btn-pause">⏸ Pause</button>
+      <button id="btn-clear">🧹 Clear</button>
+      <button id="btn-mute">🔊 Sound on</button>
+      <button id="btn-help">? Help</button>
+    </div>
+  </div>
+
+  <div id="screen-title" class="screen">
+    <div class="panel">
+      <h1>TUMBLELAB</h1>
+      <p class="tagline">A physics sandbox: build it, stack it, wreck it.</p>
+      <p>Spawn crates, planks, wheels and explosive barrels. Drag things
+      around and throw them. Bolt wheels onto planks to build carts,
+      swing the wrecking ball, topple the dominoes, and try the
+      challenges — or just switch gravity off and watch it all drift.</p>
+      <button id="btn-play" class="big">▶ Start building</button>
+      <p class="small">Drag tool: grab &amp; throw · Shift-click a wheel to bolt it on ·
+      Space pauses · G cycles gravity</p>
+    </div>
+  </div>
+
+  <div id="screen-pause" class="screen hidden">
+    <div class="panel">
+      <h1>Paused</h1>
+      <p>The lab is holding its breath.</p>
+      <button id="btn-resume" class="big">▶ Resume</button>
+    </div>
+  </div>
+
+  <div id="screen-help" class="screen hidden">
+    <div class="panel">
+      <h1>How to play</h1>
+      <ul>
+        <li><b>Drag (Q)</b> — grab any body and throw it. Shift-click a wheel to bolt it to the nearest plank or crate and build a cart.</li>
+        <li><b>Spawn (W)</b> — click to drop the selected part: balls, crates, planks, wheels, explosive barrels, ramps.</li>
+        <li><b>Boom (E)</b> — click for a blast. Barrels also go off when hit hard — chain reactions welcome.</li>
+        <li><b>Erase (R)</b> — click a body to remove it.</li>
+        <li><b>Gravity</b> — Zero-G to Jupiter, or reversed. <kbd>G</kbd> cycles.</li>
+        <li><b>Scenes</b> — six preset builds, each with a challenge. <kbd>R</kbd> replays the scene, <kbd>C</kbd> clears the room, <kbd>Space</kbd> pauses, <kbd>M</kbd> mutes.</li>
+      </ul>
+      <button id="btn-help-back" class="big">← Back</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
